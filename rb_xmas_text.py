@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Red-Black Christmas Tree  (text-only variant: no background colours)
+"""Red-Black Christmas Tree  (text-only: no background colours; Linux / macOS / Windows)
 
 A terminal animation: a real red-black tree (CLRS insert / delete with
 recolouring + rotations, shown step by step) whose layout is squeezed into a
@@ -16,12 +16,18 @@ import copy
 import math
 import os
 import random
-import select
 import signal
 import sys
-import termios
 import time
-import tty
+
+# sys.platform is 'win32' on every Windows (32- and 64-bit); 'darwin' on macOS.
+WIN = sys.platform == "win32"
+if WIN:
+    import msvcrt
+else:
+    import select
+    import termios
+    import tty
 
 R, B = 0, 1
 
@@ -348,7 +354,8 @@ class Scene:
         self.t0 = time.time()
         self.flakes = []
         self.cols, self.rows = 0, 0
-        self.fd = None
+        self.fd = None        # POSIX: stdin fd while keys are wanted
+        self.keys = False     # Windows: poll msvcrt
 
     # -- tree hook & timing ----------------------------------------------------
     def hook(self, msg, hl, dur):
@@ -363,9 +370,20 @@ class Scene:
                 break
             self.frame()
             self.poll_keys()
-            time.sleep(max(0.0, 1 / 30 - (time.time() - now)))
+            time.sleep(max(0.0, (1 / 24 if WIN else 1 / 30) - (time.time() - now)))
 
     def poll_keys(self):
+        if WIN:
+            if not self.keys:
+                return
+            while msvcrt.kbhit():
+                ch = msvcrt.getwch()
+                if ch in ("\x00", "\xe0"):      # arrow / function key: swallow its 2nd code
+                    msvcrt.getwch()
+                    continue
+                if ch in ("q", "Q", "\x03", "\x1b"):
+                    raise KeyboardInterrupt
+            return
         if self.fd is None:
             return
         while select.select([self.fd], [], [], 0)[0]:
@@ -638,6 +656,20 @@ def build(rng):
             return t
 
 
+def enable_vt():
+    """Windows only: turn on ANSI escape handling in the console (Win10+)."""
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        for std in (-11, -12):                 # stdout, stderr
+            h = k32.GetStdHandle(std)
+            mode = ctypes.c_ulong()
+            if k32.GetConsoleMode(h, ctypes.byref(mode)):
+                k32.SetConsoleMode(h, mode.value | 0x0004 | 0x0001)
+    except Exception:
+        os.system("")                          # old trick that also enables VT
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--speed", type=float, default=1.0, help="animation speed multiplier")
@@ -650,8 +682,13 @@ def main():
     scene = Scene(tree, args.speed)
     tree.hook = scene.hook
 
-    fd = sys.stdin.fileno() if sys.stdin.isatty() else None
-    old = termios.tcgetattr(fd) if fd is not None else None
+    fd = old = None
+    if WIN:
+        enable_vt()
+        scene.keys = sys.stdin.isatty()
+    elif sys.stdin.isatty():
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         if fd is not None:
