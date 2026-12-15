@@ -30,6 +30,7 @@ NMIN, NMAX, NTARGET = 34, 44, 39   # node count band
 HMAX = 7                           # max tree height (levels), also during an op
 LEVELS = 7                          # levels the canvas can show (HMAX + 1 transient)
 KEYS = range(1, 100)
+TOP = 3                            # blank rows above the star
 
 
 # ============================================================================
@@ -375,11 +376,11 @@ class Scene:
     # -- geometry --------------------------------------------------------------
     def geom(self, cols, rows):
         self.cols, self.rows = cols, rows
-        self.P = max(2, min(10, int((rows - 14) / (LEVELS - 1 + 0.6))))
+        self.P = max(2, min(10, int((rows - 14 - TOP) / (LEVELS - 1 + 0.6))))
         self.TH = max(3, self.P // 2 + 1)   # trunk height
         self.TS = max(3, min(10, int(((cols - 3) / 2 - 3) / (LEVELS - 1 + 0.7))))
         self.cx = cols // 2
-        self.fy = 3
+        self.fy = 3 + TOP
 
     def hw(self, r):
         t, j = divmod(r, self.P)
@@ -513,9 +514,9 @@ class Scene:
         # star
         sc = 226 if int(t * 2) % 2 == 0 else 231
         rc = 220 if int(t * 2) % 2 == 0 else 226
-        g.text(cx, 0, "\\ | /", rc, True)
-        g.text(cx, 1, "-=*=-", sc, True)
-        g.text(cx, 2, "/ | \\", rc, True)
+        g.text(cx, TOP, "\\ | /", rc, True)
+        g.text(cx, TOP + 1, "-=*=-", sc, True)
+        g.text(cx, TOP + 2, "/ | \\", rc, True)
 
         # edges
         tr = self.tree
